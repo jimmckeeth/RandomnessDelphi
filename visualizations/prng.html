@@ -1,0 +1,2086 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PRNG Visualizer</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: #121212;
+            color: #e0e0e0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .sidebar {
+            width: 320px;
+            background-color: #1e1e1e;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #333;
+            height: 100vh;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #333;
+            background-color: #1e1e1e;
+            z-index: 10;
+        }
+
+        .sidebar-scroll {
+            padding: 20px;
+            overflow-y: auto;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .main {
+            flex: 1;
+            position: relative;
+            background-color: #000;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+        }
+
+        h2 { margin-top: 0; font-size: 1.2rem; }
+        
+        .control-group {
+            background: #2a2a2a;
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 5px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.9rem;
+            color: #aaa;
+        }
+
+        input[type="number"] {
+            width: 100%;
+            background: #121212;
+            color: #fff;
+            border: 1px solid #444;
+            padding: 6px;
+            border-radius: 4px;
+            box-sizing: border-box;
+            margin-bottom: 10px;
+        }
+
+        input[type="text"], select {
+            width: 100%;
+            background: #121212;
+            color: #fff;
+            border: 1px solid #444;
+            padding: 6px;
+            border-radius: 4px;
+            box-sizing: border-box;
+            margin-bottom: 10px;
+            font-family: inherit;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            background-color: #00ffcc;
+            color: #000;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            text-align: left;
+            margin-bottom: 5px;
+        }
+
+        button:hover { background-color: #00ccaa; }
+        button.active { background-color: #ff00cc; color: #fff; }
+
+        .hidden { display: none; }
+        .hint { font-size: 0.75rem; color: #888; line-height: 1.4; margin-top: -4px; }
+        .lattice-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+        .lattice-btns button, .lattice-find { margin-bottom: 6px; text-align: center; font-size: 0.8em; padding: 7px 4px; }
+        .lattice-btns button { margin-bottom: 0; }
+        #btn-spin.active { background-color: #ff00cc; color: #fff; }
+        #main-container.grabbing { cursor: grabbing; }
+        #main-container.grab { cursor: grab; }
+        .error { color: #ff5555; font-size: 0.8rem; margin-top: 5px; }
+        
+        #tooltip {
+            position: fixed;
+            background-color: #222;
+            border: 1px solid #444;
+            border-radius: 6px;
+            padding: 15px;
+            width: 320px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.8);
+            color: #eee;
+            z-index: 1000;
+            pointer-events: none;
+            transition: opacity 0.15s ease-in-out;
+            opacity: 0;
+            display: none;
+        }
+        
+        #tooltip.visible {
+            opacity: 1;
+            display: block;
+        }
+        
+        #tooltip h3 { margin: 0 0 8px 0; font-size: 1.1rem; color: #00ffcc; }
+        #tooltip p { margin: 0 0 12px 0; line-height: 1.4; color: #ddd; font-size: 0.85rem; }
+        #tooltip pre { background: #000; padding: 10px; border-radius: 4px; overflow-x: hidden; white-space: pre-wrap; font-family: monospace; font-size: 0.75rem; margin: 0; color: #0f0; border: 1px solid #333;}
+
+        a { color: #00ffcc; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .links { font-size: 0.8rem; margin-top: 20px; border-top: 1px solid #444; padding-top: 10px; }
+
+        /* --- Mode toggle (Scatter Plot / Step Trace) --- */
+        .mode-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+        .mode-toggle button {
+            margin-bottom: 0;
+            text-align: center;
+            padding: 8px 4px;
+            font-size: 0.8rem;
+            background: #2a2a2a;
+            color: #aaa;
+        }
+        .mode-toggle button:hover { background: #3a3a3a; }
+        .mode-toggle button.active { background: #00ffcc; color: #000; }
+        .mode-toggle button.active:hover { background: #00ccaa; }
+
+        /* --- Step trace panel --- */
+        #trace-panel {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            display: flex;
+            flex-direction: column;
+            background: #0a0a0a;
+        }
+        #trace-panel.hidden { display: none; }
+
+        .trace-header {
+            padding: 14px 20px;
+            border-bottom: 1px solid #333;
+            background: #141414;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .trace-header h2 { margin: 0; font-size: 1.1rem; }
+
+        #trace-explain {
+            padding: 16px 20px;
+            border-bottom: 1px solid #333;
+            background: #101010;
+            display: grid;
+            grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+            gap: 22px;
+            align-items: start;
+        }
+        #trace-explain.hidden { display: none; }
+        #trace-explain h3 { margin: 0 0 8px 0; font-size: 0.95rem; color: #00ffcc; }
+        #explain-how { margin: 0; font-size: 0.82rem; line-height: 1.55; color: #b8b8b8; }
+        #explain-code {
+            margin: 0;
+            background: #000;
+            border: 1px solid #2e2e2e;
+            border-radius: 6px;
+            padding: 12px;
+            font-family: monospace;
+            font-size: 0.75rem;
+            line-height: 1.5;
+            color: #0f0;
+            overflow-x: auto;
+            white-space: pre;
+        }
+        @media (max-width: 1150px) { #trace-explain { grid-template-columns: 1fr; } }
+        .trace-header .algo-name { color: #00ffcc; font-size: 0.85rem; }
+        .trace-controls { display: flex; align-items: center; gap: 10px; }
+        .trace-controls button {
+            width: auto;
+            margin-bottom: 0;
+            text-align: center;
+            padding: 8px 14px;
+            white-space: nowrap;
+        }
+        .trace-controls button.secondary { background: #2a2a2a; color: #ddd; }
+        .trace-controls button.secondary:hover { background: #3a3a3a; }
+        #trace-iteration { font-family: monospace; color: #888; font-size: 0.85rem; }
+
+        #trace-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .trace-empty { color: #666; text-align: center; padding: 60px 20px; }
+
+        .trace-card {
+            background: #161616;
+            border: 1px solid #2e2e2e;
+            border-radius: 8px;
+            padding: 16px;
+        }
+        .trace-card-head {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid #2a2a2a;
+            padding-bottom: 10px;
+            margin-bottom: 12px;
+        }
+        .trace-card-head .idx { font-weight: bold; color: #aaa; }
+        .trace-card-head .start {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+            font-size: 0.8rem; color: #777;
+        }
+
+        .trace-step {
+            display: grid;
+            grid-template-columns: minmax(150px, 260px) 1fr;
+            gap: 14px;
+            align-items: center;
+            padding: 5px 6px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 0.8rem;
+        }
+        .trace-step:hover { background: #1e1e1e; }
+        .step-desc { color: #9a9a9a; }
+        .step-ops { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+        .chip {
+            display: inline-flex; align-items: center; gap: 6px;
+            background: #0d0d0d; border: 1px solid #2e2e2e;
+            border-radius: 4px; padding: 2px 6px;
+            font-family: monospace;
+        }
+        .chip-dec { color: #7fb0ff; font-weight: 600; }
+        .chip-dec.hl { color: #ffc862; }
+        .chip-hex { color: #666; font-size: 0.72rem; }
+        .chip-float { color: #ffc862; font-weight: 600; font-family: monospace; }
+        .op-sep { color: #555; }
+        .op-arrow { color: #00ffcc; }
+        .bin {
+            font-family: monospace; color: #7fdcc0; font-size: 0.75rem;
+            background: #0d0d0d; border: 1px solid #2e2e2e;
+            border-radius: 4px; padding: 2px 6px; letter-spacing: 0.5px;
+        }
+        .step-text { color: #777; font-size: 0.75rem; }
+
+        .trace-out {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px solid #2a2a2a;
+        }
+        .trace-out > div {
+            background: #101010; border: 1px solid #2a2a2a;
+            border-radius: 6px; padding: 10px;
+            display: flex; flex-direction: column; gap: 6px;
+            align-items: flex-start;
+        }
+        .trace-out .out-float { border-color: #0a4a3e; background: #0a1512; }
+        .trace-out .lbl {
+            font-size: 0.68rem; text-transform: uppercase;
+            letter-spacing: 0.08em; color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <div class="sidebar-header">
+
+            <div class="mode-toggle">
+                <button id="btn-mode-plot" class="active" onclick="setMode('plot')">Scatter</button>
+                <button id="btn-mode-bits" onclick="setMode('bits')">Bit Planes</button>
+                <button id="btn-mode-lattice" onclick="setMode('lattice')">3D Lattice</button>
+                <button id="btn-mode-trace" onclick="setMode('trace')">Step Trace</button>
+            </div>
+
+            <div class="control-group">
+                <label>Global Seed</label>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                <input type="number" id="global-seed" value="123456789" onchange="updatePlot()">
+                <button onclick="randomizeSeed()" style="margin-top: 0px; font-size: 0.8em; width:100px;">Randomize</button>
+                </div>
+                <div id="plot-options">
+                    <label>Points to Plot <span id="total-pixels-label" style="font-size: 0.8em; color: #777;"></span></label>
+                    <input type="number" id="points-count" value="30000" onchange="updatePlot()">
+                </div>
+                <div id="lattice-options" class="hidden">
+                    <div class="lattice-btns">
+                        <button id="btn-spin" onclick="toggleSpin()">Auto-rotate</button>
+                        <button onclick="resetLatticeView()">Reset View</button>
+                    </div>
+                    <button class="lattice-find" onclick="findPlanes()">Find Lattice Planes</button>
+                    <div class="hint" id="plane-report">Drag to rotate, scroll to zoom.</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="sidebar-scroll">
+            
+            <button id="btn-math" onclick="setAlgo('math')" class="active">Math.random()</button>
+            <button id="btn-crypto" onclick="setAlgo('crypto')">crypto.getRandomValues()</button>
+            <button id="btn-jvn" onclick="setAlgo('jvn')">1946 Middle Square (von Neumann)</button><div id="error-log" class="error hidden"></div>
+            <button id="btn-lcg" onclick="setAlgo('lcg')">1958 LCG</button>
+            <div id="settings-lcg" class="control-group hidden">
+                <label>Source Parameter Preset</label>
+                <select id="lcg-source" onchange="applyLCGSource()">
+                    <option value="zx81">ZX81/ZX Spectrum</option>
+                    <option value="ranqd1">ranqd1</option>
+                    <option value="borland_c">Borland C/C++</option>
+                    <option value="glibc">glibc/GCC / ANSI C</option>
+                    <option value="delphi">Borland Delphi / Turbo Pascal</option>
+                    <option value="msvc">MS Visual/Quick C/C++</option>
+                    <option value="msvb">MS VB 6 and earlier</option>
+                    <option value="rtluniform">RtlUniform from Native API</option>
+                    <option value="carbonlib">Apple CarbonLib</option>
+                    <option value="minstd_rand">C++11 minstd_rand</option>
+                    <option value="rsixfour">rsixfour.c</option>
+                    <option value="newlib">Newlib</option>
+                    <option value="musl">Musl</option>
+                    <option value="vms">VMS MTH$RANDOM</option>
+                    <option value="java">Java java.util.Random / POSIX</option>
+                    <option value="random0">random0</option>
+                    <option value="cc65_orig">cc65 rand (original)</option>
+                    <option value="cc65">cc65 rand</option>
+                    <option value="randu">RANDU</option>
+					<option value="">-- Custom --</option>
+                </select>
+
+                <!-- Using text inputs because standard numbers lose precision past 2^53 -->
+                <label>Multiplier (a)</label>
+                <input type="text" id="lcg-a" value="1103515245" onchange="document.getElementById('lcg-source').value=''; updatePlot()">
+                <label>Increment (c)</label>
+                <input type="text" id="lcg-c" value="12345" onchange="document.getElementById('lcg-source').value=''; updatePlot()">
+                <label>Modulus (m)</label>
+                <input type="text" id="lcg-m" value="2147483648" onchange="document.getElementById('lcg-source').value=''; updatePlot()">
+                <button onclick="randomizeLCG()" style="margin-top: 5px; font-size: 0.8em;">Randomize Params</button>
+            </div>
+
+            <button id="btn-lfg" onclick="setAlgo('lfg')">1958 Lagged Fibonacci (LFG)</button>
+            <button id="btn-lfsr" onclick="setAlgo('lfsr')">1965 Linear-feedback (LFSR)</button>
+            <div id="settings-lfsr" class="control-group hidden">
+                <label>Polynomial Preset</label>
+                <select id="lfsr-source" onchange="applyLFSRPreset()">
+                    <option value="fib32">32-bit Fibonacci (taps 32,22,2,1)</option>
+                    <option value="gal32">32-bit Galois (taps 32,31,29,1)</option>
+                    <option value="fib16">16-bit Fibonacci (taps 16,14,13,11)</option>
+                    <option value="gal16">16-bit Galois (taps 16,14,13,11)</option>
+                    <option value="fib31">31-bit Fibonacci (taps 31,28)</option>
+                    <option value="fib7">7-bit Fibonacci (taps 7,6)</option>
+                    <option value="">-- Custom --</option>
+                </select>
+
+                <label>Feedback Type</label>
+                <select id="lfsr-type" onchange="document.getElementById('lfsr-source').value=''; updatePlot()">
+                    <option value="fibonacci">Fibonacci (external XOR)</option>
+                    <option value="galois">Galois (internal XOR)</option>
+                </select>
+
+                <label>Register Width (2&ndash;32 bits)</label>
+                <input type="number" id="lfsr-width" value="32" min="2" max="32" onchange="document.getElementById('lfsr-source').value=''; updatePlot()">
+                <label>Tap Mask (hex polynomial)</label>
+                <input type="text" id="lfsr-taps" value="0x00400007" onchange="document.getElementById('lfsr-source').value=''; updatePlot()">
+                <label>Bits per Output (1&ndash;32)</label>
+                <input type="number" id="lfsr-bits" value="32" min="1" max="32" onchange="document.getElementById('lfsr-source').value=''; updatePlot()">
+                <button onclick="randomizeLFSR()" style="margin-top: 5px; font-size: 0.8em;">Randomize Taps</button>
+            </div>
+
+            <button id="btn-rule30" onclick="setAlgo('rule30')">1983 Rule 30</button>
+            <button id="btn-acorn" onclick="setAlgo('acorn')">1984 ACORN</button>
+            <button id="btn-bbs" onclick="setAlgo('bbs')">1986 Blum Blum Shub</button>
+            <button id="btn-awc" onclick="setAlgo('awc')">1991 Add-with-carry (AWC)</button>
+            <button id="btn-swb" onclick="setAlgo('swb')">1991 Subtract-with-borrow (SWB)</button>
+            <button id="btn-mt" onclick="setAlgo('mt')">1998 Mersenne Twister</button>
+
+            <button id="btn-xorshift" onclick="setAlgo('xorshift')">2003 Xorshift32</button>
+            <div id="settings-xorshift" class="control-group hidden">
+                <label>Shift Left 1</label>
+                <input type="number" id="xs-a" value="13" onchange="updatePlot()">
+                <label>Shift Right</label>
+                <input type="number" id="xs-b" value="17" onchange="updatePlot()">
+                <label>Shift Left 2</label>
+                <input type="number" id="xs-c" value="5" onchange="updatePlot()">
+                <button onclick="randomizeXorshift()" style="margin-top: 5px; font-size: 0.8em;">Randomize Params</button>
+            </div>
+            
+
+            <button id="btn-jsf" onclick="setAlgo('jsf')">2007 Small Noncryptographic (JSF)</button>
+            <button id="btn-pcg" onclick="setAlgo('pcg')">2014 PCG32 (XSH-RR)</button>
+            <div id="settings-pcg" class="control-group hidden">
+                <label>Stream / Sequence</label>
+                <input type="text" id="pcg-seq" value="54" onchange="updatePlot()">
+                <div class="hint">Selects the LCG increment. Two generators with the same seed but
+                different streams run completely independent sequences.</div>
+            </div>
+
+            <button id="btn-mulberry" onclick="setAlgo('mulberry')">2017 Mulberry32</button>
+            <button id="btn-squares" onclick="setAlgo('squares')">2020 Squares RNG</button>
+
+            <div class="links">
+                <strong>References:</strong><br>
+                - <a href="https://en.wikipedia.org/wiki/Mersenne_Twister" target="_blank">Mersenne Twister</a><br>
+                - <a href="https://en.wikipedia.org/wiki/Middle-square_method" target="_blank">Middle Square</a><br>
+                - <a href="https://en.wikipedia.org/wiki/Blum_Blum_Shub" target="_blank">Blum Blum Shub</a><br>
+                - <a href="https://en.wikipedia.org/wiki/Xorshift" target="_blank">Xorshift</a><br>
+                - <a href="https://en.wikipedia.org/wiki/Linear_congruential_generator" target="_blank">LCG</a><br>
+                - <a href="https://en.wikipedia.org/wiki/Linear-feedback_shift_register" target="_blank">LFSR</a><br>
+                - <a href="https://en.wikipedia.org/wiki/Rule_30" target="_blank">Rule 30</a><br>
+                - <a href="https://en.wikipedia.org/wiki/ACORN_(PRNG)" target="_blank">ACORN</a><br>
+                - <a href="https://www.pcg-random.org/" target="_blank">PCG</a><br>
+                - <a href="https://arxiv.org/abs/2004.06278" target="_blank">Squares RNG</a><br>
+                - <a href="https://burtleburtle.net/bob/rand/smallprng.html" target="_blank">Bob Jenkin's JSF</a><br>
+                - <a href="https://en.wikipedia.org/wiki/Lagged_Fibonacci_generator" target="_blank">Lagged Fibonacci / AWC / SWB</a><br>
+                - <a href="https://github.com/cprosche/mulberry32" target="_blank">mulberry32.js</a></br>
+                - <a href="https://en.wikipedia.org/wiki/List_of_random_number_generators" target="_blank">More...</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="main" id="main-container">
+        <canvas id="plotCanvas"></canvas>
+
+        <div id="trace-panel" class="hidden">
+            <div class="trace-header">
+                <div>
+                    <h2>Execution Trace</h2>
+                    <span class="algo-name" id="trace-algo-name"></span>
+                </div>
+                <div class="trace-controls">
+                    <span id="trace-iteration">Iteration 0</span>
+                    <button onclick="traceStep(1)">&#9654; Step</button>
+                    <button onclick="traceStep(10)">&#9654;&#9654; Step &times;10</button>
+                    <button class="secondary" onclick="resetTrace()">&#8634; Reset</button>
+                    <button class="secondary" id="btn-explain" onclick="toggleExplain()">Hide code</button>
+                </div>
+            </div>
+            <div id="trace-explain">
+                <div>
+                    <h3 id="explain-title"></h3>
+                    <p id="explain-how"></p>
+                </div>
+                <pre id="explain-code"><code></code></pre>
+            </div>
+            <div id="trace-scroll"></div>
+        </div>
+    </div>
+
+    <!-- Tooltip Container -->
+    <div id="tooltip"></div>
+
+    <script>
+        const canvas = document.getElementById('plotCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('main-container');
+        const errorLog = document.getElementById('error-log');
+        let currentAlgo = 'math';
+        let currentMode = 'plot';   // 'plot' = scatter canvas, 'trace' = step-by-step trace
+
+        // LCG configuration presets (stored as strings due to large integer magnitudes)
+        const lcgPresets = {
+            "zx81": { m: "65537", a: "75", c: "0" },
+            "ranqd1": { m: "4294967296", a: "1664525", c: "1013904223" },
+            "borland_c": { m: "2147483648", a: "22695477", c: "1" },
+            "glibc": { m: "2147483648", a: "1103515245", c: "12345" },
+            "delphi": { m: "4294967296", a: "134775813", c: "1" },
+            "msvc": { m: "2147483648", a: "214013", c: "2531011" },
+            "msvb": { m: "16777216", a: "1140671485", c: "12820163" },
+            "rtluniform": { m: "2147483647", a: "-18", c: "-60" },
+            "carbonlib": { m: "2147483647", a: "16807", c: "0" },
+            "minstd_rand": { m: "2147483647", a: "48271", c: "0" },
+            "rsixfour": { m: "18446744073709551616", a: "6364136223846793005", c: "9754186451795953191" },
+            "newlib": { m: "9223372036854775808", a: "6364136223846793005", c: "1" },
+            "musl": { m: "18446744073709551616", a: "6364136223846793005", c: "1" },
+            "vms": { m: "4294967296", a: "69069", c: "1" },
+            "java": { m: "281474976710656", a: "25214903917", c: "11" },
+            "random0": { m: "134456", a: "8121", c: "28411" },
+            "cc65_orig": { m: "4294967296", a: "16843009", c: "826366247" },
+            "cc65": { m: "4294967296", a: "16843009", c: "3014898611" },
+            "randu": { m: "2147483648", a: "65539", c: "0" }
+        };
+
+        // Maximal-length LFSR polynomials. Tap masks are written for a right-shifting
+        // register: bit 0 is the bit about to be shifted out, bit (width-1) is the MSB.
+        const lfsrPresets = {
+            "fib32": { width: 32, type: "fibonacci", taps: "0x00400007", bits: 32 },
+            "gal32": { width: 32, type: "galois",    taps: "0xD0000001", bits: 32 },
+            "fib16": { width: 16, type: "fibonacci", taps: "0x00006801", bits: 16 },
+            "gal16": { width: 16, type: "galois",    taps: "0x0000B400", bits: 16 },
+            "fib31": { width: 31, type: "fibonacci", taps: "0x10000001", bits: 31 },
+            "fib7":  { width: 7,  type: "fibonacci", taps: "0x00000041", bits: 7 }
+        };
+
+        function resizeCanvas() {
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            if (currentMode === 'plot') updatePlot();
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        function applyLCGSource() {
+            const val = document.getElementById('lcg-source').value;
+            if (val && lcgPresets[val]) {
+                document.getElementById('lcg-m').value = lcgPresets[val].m;
+                document.getElementById('lcg-a').value = lcgPresets[val].a;
+                document.getElementById('lcg-c').value = lcgPresets[val].c;
+                updatePlot();
+            }
+        }
+
+        function applyLFSRPreset() {
+            const val = document.getElementById('lfsr-source').value;
+            if (val && lfsrPresets[val]) {
+                const p = lfsrPresets[val];
+                document.getElementById('lfsr-width').value = p.width;
+                document.getElementById('lfsr-type').value = p.type;
+                document.getElementById('lfsr-taps').value = p.taps;
+                document.getElementById('lfsr-bits').value = p.bits;
+                updatePlot();
+            }
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            ['plot', 'bits', 'lattice', 'trace'].forEach(m =>
+                document.getElementById(`btn-mode-${m}`).classList.toggle('active', m === mode));
+
+            document.getElementById('plotCanvas').classList.toggle('hidden', mode === 'trace');
+            document.getElementById('trace-panel').classList.toggle('hidden', mode !== 'trace');
+            document.getElementById('plot-options').classList.toggle('hidden', mode === 'trace');
+            document.getElementById('lattice-options').classList.toggle('hidden', mode !== 'lattice');
+            container.classList.toggle('grab', mode === 'lattice');
+
+            if (mode !== 'lattice') stopSpin();
+
+            // The canvas cannot be measured while hidden, so re-measure on the way back.
+            if (mode === 'trace') updatePlot();
+            else resizeCanvas();
+        }
+
+        function setAlgo(id) {
+            document.querySelectorAll('.sidebar-scroll button[id^="btn-"]').forEach(b => b.classList.remove('active'));
+            document.getElementById(`btn-${id}`).classList.add('active');
+
+            document.querySelectorAll('.sidebar-scroll [id^="settings-"]').forEach(p => p.classList.add('hidden'));
+
+            currentAlgo = id;
+
+            const panel = document.getElementById(`settings-${id}`);
+            if (panel) {
+                panel.classList.remove('hidden');
+                if (id === 'lcg') applyLCGSource();
+                if (id === 'lfsr') applyLFSRPreset();
+            }
+
+            updatePlot();
+        }
+
+        function randomizeSeed() {
+            document.getElementById('global-seed').value = Math.floor(Math.random() * 2147483647);
+            updatePlot();
+        }
+
+        function randomizeLCG() {
+            document.getElementById('lcg-source').value = "";
+            document.getElementById('lcg-m').value = Math.pow(2, Math.floor(Math.random() * 16) + 16); 
+            document.getElementById('lcg-a').value = Math.floor(Math.random() * 2147483647);
+            document.getElementById('lcg-c').value = Math.floor(Math.random() * 2147483647);
+            updatePlot();
+        }
+
+        function randomizeXorshift() {
+            document.getElementById('xs-a').value = Math.floor(Math.random() * 31) + 1;
+            document.getElementById('xs-b').value = Math.floor(Math.random() * 31) + 1;
+            document.getElementById('xs-c').value = Math.floor(Math.random() * 31) + 1;
+            updatePlot();
+        }
+
+        function randomizeLFSR() {
+            document.getElementById('lfsr-source').value = "";
+            const width = parseInt(document.getElementById('lfsr-width').value) || 32;
+            const mask = width >= 32 ? 0xFFFFFFFF : (((1 << width) - 1) >>> 0);
+            // Bit 0 must be tapped or the polynomial has no constant term.
+            let taps = (Math.floor(Math.random() * 4294967296) & mask | 1) >>> 0;
+            document.getElementById('lfsr-taps').value = '0x' + taps.toString(16).toUpperCase().padStart(8, '0');
+            updatePlot();
+        }
+
+        // XOR of all bits of a 32-bit word (folding halves down to one bit).
+        function parity32(v) {
+            v = v >>> 0;
+            v ^= v >>> 16; v ^= v >>> 8; v ^= v >>> 4; v ^= v >>> 2; v ^= v >>> 1;
+            return v & 1;
+        }
+
+        function readLFSRConfig() {
+            let width = parseInt(document.getElementById('lfsr-width').value);
+            if (!(width >= 2 && width <= 32)) width = 32;
+
+            const mask = width >= 32 ? 0xFFFFFFFF : (((1 << width) - 1) >>> 0);
+
+            let taps;
+            try {
+                taps = Number(BigInt(document.getElementById('lfsr-taps').value.trim())) >>> 0;
+            } catch (e) {
+                taps = 0x00400007;
+            }
+            taps = (taps & mask) >>> 0;
+
+            let bits = parseInt(document.getElementById('lfsr-bits').value);
+            if (!(bits >= 1 && bits <= 32)) bits = width;
+
+            const type = document.getElementById('lfsr-type').value === 'galois' ? 'galois' : 'fibonacci';
+            return { width, mask, taps, bits, type };
+        }
+
+        // Shared LFSR core so the plot and the step trace advance identically.
+        function createLFSR(seed) {
+            const cfg = readLFSRConfig();
+            let state = ((seed >>> 0) & cfg.mask) >>> 0;
+            if (state === 0) state = 1;   // the all-zero state is a fixed point
+
+            if (cfg.taps === 0 && currentAlgo === 'lfsr') {
+                errorLog.innerText = "Warning: LFSR tap mask is empty; the register will collapse to 0.";
+                errorLog.classList.remove('hidden');
+            }
+
+            return {
+                cfg,
+                getState: () => state,
+                shift: () => {
+                    const prev = state;
+                    const outBit = state & 1;
+                    let feedback;
+                    if (cfg.type === 'galois') {
+                        // Internal XOR: the shifted-out bit decides whether the taps are applied.
+                        feedback = outBit;
+                        state = state >>> 1;
+                        if (outBit) state = (state ^ cfg.taps) >>> 0;
+                    } else {
+                        // External XOR: parity of the tapped bits is fed back into the MSB.
+                        feedback = parity32(prev & cfg.taps);
+                        state = (((prev >>> 1) | (feedback << (cfg.width - 1))) & cfg.mask) >>> 0;
+                    }
+                    return { prev, outBit, feedback, next: state };
+                }
+            };
+        }
+
+        // PCG32 (XSH-RR): a 64-bit LCG whose output is permuted down to 32 bits.
+        // Shared so the plot and the step trace advance identically.
+        function createPCG(seed) {
+            const M64 = 0xFFFFFFFFFFFFFFFFn;
+            const MULT = 6364136223846793005n;
+
+            let seq;
+            try {
+                seq = BigInt(document.getElementById('pcg-seq').value.trim());
+            } catch (e) {
+                seq = 54n;
+            }
+            const inc = (((seq << 1n) | 1n)) & M64;   // the increment must be odd
+
+            let state = 0n;
+            const advance = () => { state = (state * MULT + inc) & M64; };
+
+            // Reference seeding (pcg32_srandom_r): step, add the seed, step again.
+            advance();
+            state = (state + BigInt(seed)) & M64;
+            advance();
+
+            return {
+                M64, MULT, inc,
+                getState: () => state,
+                next: () => {
+                    const old = state;
+                    advance();
+                    const shifted = ((old >> 18n) ^ old) & M64;
+                    const xorshifted = Number((shifted >> 27n) & 0xFFFFFFFFn);
+                    const rot = Number(old >> 59n);
+                    // (-rot) & 31 keeps the rotate valid when rot is 0.
+                    const out = ((xorshifted >>> rot) | (xorshifted << ((-rot) & 31))) >>> 0;
+                    return { old, shifted, xorshifted, rot, out, next: state };
+                }
+            };
+        }
+
+        function getGenerators(seed) {
+            return {
+                math: () => Math.random(),
+                
+                crypto: (() => {
+                    // Capped to 16384 * 4 = 65536 bytes to prevent WebCrypto QuotaExceededError
+                    const buffer = new Uint32Array(16384);
+                    let index = buffer.length;
+                    return () => {
+                        if (index >= buffer.length) {
+                            window.crypto.getRandomValues(buffer);
+                            index = 0;
+                        }
+                        return buffer[index++] / 4294967296;
+                    };
+                })(),
+
+                mulberry: (() => {
+                    let a = seed;
+                    return () => {
+                        let t = a += 0x6D2B79F5;
+                        t = Math.imul(t ^ t >>> 15, t | 1);
+                        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+                        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+                    };
+                })(),
+
+                mt: (() => {
+                    // Minimal MT19937 implementation
+                    const MT = new Uint32Array(624);
+                    // Start "exhausted" so the first call twists; the raw seeding
+                    // array is scratch space, never output.
+                    let index = 624;
+                    MT[0] = seed >>> 0;
+                    for (let i = 1; i < 624; i++) {
+                        MT[i] = (Math.imul(1812433253, MT[i - 1] ^ (MT[i - 1] >>> 30)) + i) >>> 0;
+                    }
+                    return () => {
+                        if (index >= 624) {
+                            for (let i = 0; i < 624; i++) {
+                                const y = (MT[i] & 0x80000000) + (MT[(i + 1) % 624] & 0x7fffffff);
+                                MT[i] = MT[(i + 397) % 624] ^ (y >>> 1);
+                                if (y % 2 !== 0) MT[i] ^= 0x9908b0df;
+                            }
+                            index = 0;
+                        }
+                        let y = MT[index++];
+                        y ^= (y >>> 11);
+                        y ^= (y << 7) & 0x9d2c5680;
+                        y ^= (y << 15) & 0xefc60000;
+                        y ^= (y >>> 18);
+                        return (y >>> 0) / 4294967296;
+                    };
+                })(),
+
+                jvn: (() => {
+                    // Middle Square using BigInt to prevent precision loss. Uses 8-digit core.
+                    let state = BigInt(seed);
+                    if (state === 0n) state = 12345678n;
+                    let zeroCount = 0;
+                    
+                    return () => {
+                        let sq = (state * state).toString().padStart(16, '0');
+                        state = BigInt(sq.substring(4, 12));
+                        
+                        if (state === 0n) {
+                            zeroCount++;
+                            if (zeroCount === 1) {
+                                console.warn("Middle Square degenerated to 0.");
+                                errorLog.innerText = "Warning: Middle Square degenerated to 0.";
+                                errorLog.classList.remove('hidden');
+                            }
+                        }
+                        return Number(state) / 99999999;
+                    };
+                })(),
+
+                bbs: (() => {
+                    const M = 1200000003730000000273n;
+                    let state = BigInt(seed);
+                    if (state % 2n === 0n) state += 1n;
+                    
+                    return () => {
+                        let out = 0;
+                        for (let i = 0; i < 16; i++) {
+                            state = (state * state) % M;
+                            out = (out << 1) | Number(state & 1n);
+                        }
+                        return out / 65536;
+                    };
+                })(),
+
+                lcg: (() => {
+                    let state = BigInt(seed);
+                    let a, c, m;
+                    try {
+                        a = BigInt(document.getElementById('lcg-a').value);
+                        c = BigInt(document.getElementById('lcg-c').value);
+                        m = BigInt(document.getElementById('lcg-m').value);
+                    } catch(e) {
+                        return () => 0; // Fallback for invalid input
+                    }
+                    
+                    return () => {
+                        state = (a * state + c) % m;
+                        // Handle potential negative states natively (e.g. RtlUniform)
+                        let normalized = state < 0n ? state + m : state;
+                        return Number(normalized) / Number(m);
+                    };
+                })(),
+
+                xorshift: (() => {
+                    let state = seed || 1;
+                    const a = parseInt(document.getElementById('xs-a').value);
+                    const b = parseInt(document.getElementById('xs-b').value);
+                    const c = parseInt(document.getElementById('xs-c').value);
+                    return () => {
+                        state ^= state << a;
+                        state ^= state >>> b; 
+                        state ^= state << c;
+                        return (state >>> 0) / 4294967296;
+                    };
+                })(),
+
+                rule30: (() => {
+                    // Prep hash initial state so nearby seeds look different
+                    let s = seed + 0x6D2B79F5;
+                    s = Math.imul(s ^ s >>> 15, s | 1);
+                    s ^= s + Math.imul(s ^ s >>> 7, s | 61);
+                    let state = (s ^ s >>> 14) >>> 0 || 1;
+
+                    return () => {
+                        let out = 0;
+                        for (let i = 0; i < 32; i++) {
+                            let left = (state << 1) | (state >>> 31);
+                            let right = (state >>> 1) | (state << 31);
+                            state = (left ^ (state | right)) >>> 0;
+                            out = (out << 1) | (state & 1);
+                        }
+                        return (out >>> 0) / 4294967296;
+                    };
+                })(),
+
+                acorn: (() => {
+                    const k = 7;
+                    let Y = new Array(k + 1).fill(0);
+                    Y[0] = seed;
+                    for(let i=1; i<=k; i++) Y[i] = (seed + i) % 4294967296;
+                    const M = 4294967296;
+                    
+                    return () => {
+                        Y[0] = (Y[0] + 1) % M;
+                        for (let i = 1; i <= k; i++) {
+                            Y[i] = (Y[i - 1] + Y[i]) % M;
+                        }
+                        return Y[k] / M;
+                    }
+                })(),
+
+                squares: (() => {
+                    // Every operation is mod 2^64; without the mask the BigInt grows
+                    // unboundedly and the "rotate" is just a left shift.
+                    const M64 = 0xFFFFFFFFFFFFFFFFn;
+                    const rot32 = (v) => ((v >> 32n) | (v << 32n)) & M64;
+                    let ctr = BigInt(seed) & M64;
+                    const key = BigInt(seed ^ 0x9e3779b9); // Basic derivation
+                    return () => {
+                        ctr = (ctr + 1n) & M64;
+                        let x = (ctr * key) & M64;
+                        let y = x;
+                        let z = (y + key) & M64;
+                        x = rot32((x * x + y) & M64);
+                        x = rot32((x * x + z) & M64);
+                        x = rot32((x * x + y) & M64);
+                        return Number(x & 0xFFFFFFFFn) / 4294967296;
+                    }
+                })(),
+
+                jsf: (() => {
+                    let a = 0xf1ea5eed, b = seed, c = seed, d = seed;
+                    return () => {
+                        let e = a - ((b << 27) | (b >>> 5));
+                        a = b ^ ((c << 17) | (c >>> 15));
+                        b = c + d;
+                        c = d + e;
+                        d = e + a;
+                        return (d >>> 0) / 4294967296;
+                    }
+                })(),
+
+                lfg: (() => {
+                    const state = new Float64Array(55);
+                    let s = seed;
+                    for(let i=0; i<55; i++) {
+                        s = (Math.imul(1103515245, s) + 12345) & 0x7fffffff;
+                        state[i] = s / 0x7fffffff;
+                    }
+                    let index = 0;
+                    return () => {
+                        let j = (index + 24) % 55;
+                        let val = state[index] + state[j];
+                        if (val >= 1.0) val -= 1.0;
+                        state[index] = val;
+                        index = (index + 1) % 55;
+                        return val;
+                    }
+                })(),
+
+                awc: (() => {
+                    const state = new Uint32Array(21);
+                    let s = seed;
+                    for(let i=0; i<21; i++) {
+                        s = Math.imul(s, 1103515245) + 12345 | 0;
+                        state[i] = s >>> 0;
+                    }
+                    let carry = 0;
+                    let i = 0;
+                    return () => {
+                        let j = (i + 19) % 21;
+                        let sum = state[i] + state[j] + carry;
+                        carry = sum > 0xFFFFFFFF ? 1 : 0;
+                        let out = sum >>> 0;
+                        state[i] = out;
+                        i = (i + 1) % 21;
+                        return out / 4294967296;
+                    }
+                })(),
+
+                swb: (() => {
+                    const state = new Uint32Array(21);
+                    let s = seed;
+                    for(let i=0; i<21; i++) {
+                        s = Math.imul(s, 1103515245) + 12345 | 0;
+                        state[i] = s >>> 0;
+                    }
+                    let borrow = 0;
+                    let i = 0;
+                    return () => {
+                        let j = (i + 19) % 21;
+                        let diff = state[i] - state[j] - borrow;
+                        borrow = diff < 0 ? 1 : 0;
+                        let out = diff >>> 0;
+                        state[i] = out;
+                        i = (i + 1) % 21;
+                        return out / 4294967296;
+                    }
+                })(),
+
+                pcg: (() => {
+                    const P = createPCG(seed);
+                    return () => P.next().out / 4294967296;
+                })(),
+
+                lfsr: (() => {
+                    const L = createLFSR(seed);
+                    const bits = L.cfg.bits;
+                    const denom = Math.pow(2, bits);
+                    return () => {
+                        // One clock per bit; the shifted-out bits are the output stream.
+                        // Multiply rather than shift so 32-bit results stay unsigned.
+                        let out = 0;
+                        for (let i = 0; i < bits; i++) out = out * 2 + L.shift().outBit;
+                        return out / denom;
+                    };
+                })()
+            };
+        }
+
+        // ------------------------------------------------------------------
+        // Step trace
+        //
+        // Each stepper mirrors the matching generator above exactly, but returns
+        // a record of the intermediate values instead of just the final float:
+        //   { startX?, startText?, startBin?, steps: [{desc, op1?, op2?, result?, bin?, text?, fmt?}],
+        //     finalInt?, finalFloat }
+        // ------------------------------------------------------------------
+        function getSteppers(seed) {
+            const toBin = (v, width) => (v >>> 0).toString(2).padStart(width, '0').replace(/(.{4})(?=.)/g, '$1 ');
+
+            return {
+                math: () => {
+                    const v = Math.random();
+                    return {
+                        startText: 'engine state is not observable',
+                        steps: [{ desc: 'Math.random()', text: "the host's XorShift128+ state is hidden from scripts" }],
+                        finalFloat: v
+                    };
+                },
+
+                crypto: () => {
+                    const buf = new Uint32Array(1);
+                    window.crypto.getRandomValues(buf);
+                    return {
+                        startText: 'entropy pool held by the OS',
+                        steps: [{ desc: 'crypto.getRandomValues(buf)', result: buf[0], text: 'no reproducible state to trace' }],
+                        finalInt: buf[0],
+                        finalFloat: buf[0] / 4294967296
+                    };
+                },
+
+                mulberry: (() => {
+                    let a = seed;
+                    return () => {
+                        const startA = a >>> 0;
+                        const nextA = (a += 0x6D2B79F5) >>> 0;
+
+                        let t = nextA;
+                        const t_shift15 = t >>> 15;
+                        const t_xor15 = (t ^ t_shift15) >>> 0;
+                        const t_or1 = (t | 1) >>> 0;
+                        const t2 = Math.imul(t_xor15, t_or1) >>> 0;
+
+                        const t2_shift7 = t2 >>> 7;
+                        const t2_xor7 = (t2 ^ t2_shift7) >>> 0;
+                        const t2_or61 = (t2 | 61) >>> 0;
+                        const imul2 = Math.imul(t2_xor7, t2_or61) >>> 0;
+                        const t3 = (t2 ^ (t2 + imul2)) >>> 0;
+
+                        const t3_shift14 = t3 >>> 14;
+                        const finalInt = (t3 ^ t3_shift14) >>> 0;
+
+                        return {
+                            startX: startA,
+                            steps: [
+                                { desc: 'a += 0x6D2B79F5', op1: startA, op2: 0x6D2B79F5, result: nextA },
+                                { desc: 't = imul(t ^ t>>>15, t|1)', op1: t_xor15, op2: t_or1, result: t2 },
+                                { desc: 't ^= t + imul(t ^ t>>>7, t|61)', op1: t2, op2: imul2, result: t3 },
+                                { desc: 'out = t ^ t>>>14', op1: t3, op2: t3_shift14, result: finalInt }
+                            ],
+                            finalInt,
+                            finalFloat: finalInt / 4294967296
+                        };
+                    };
+                })(),
+
+                mt: (() => {
+                    const MT = new Uint32Array(624);
+                    // Start "exhausted" so the first call twists; the raw seeding
+                    // array is scratch space, never output.
+                    let index = 624;
+                    MT[0] = seed >>> 0;
+                    for (let i = 1; i < 624; i++) {
+                        MT[i] = (Math.imul(1812433253, MT[i - 1] ^ (MT[i - 1] >>> 30)) + i) >>> 0;
+                    }
+                    return () => {
+                        const steps = [];
+                        if (index >= 624) {
+                            for (let i = 0; i < 624; i++) {
+                                const y = (MT[i] & 0x80000000) + (MT[(i + 1) % 624] & 0x7fffffff);
+                                MT[i] = MT[(i + 397) % 624] ^ (y >>> 1);
+                                if (y % 2 !== 0) MT[i] ^= 0x9908b0df;
+                            }
+                            index = 0;
+                            steps.push({ desc: 'twist()', text: 'all 624 state words regenerated' });
+                        }
+
+                        const slot = index;
+                        const raw = MT[index++];
+                        const y1 = (raw ^ (raw >>> 11)) >>> 0;
+                        const y2 = (y1 ^ ((y1 << 7) & 0x9d2c5680)) >>> 0;
+                        const y3 = (y2 ^ ((y2 << 15) & 0xefc60000)) >>> 0;
+                        const y4 = (y3 ^ (y3 >>> 18)) >>> 0;
+
+                        steps.push(
+                            { desc: `y = MT[${slot}]`, result: raw },
+                            { desc: 'y ^= y >>> 11', op1: raw, op2: raw >>> 11, result: y1 },
+                            { desc: 'y ^= (y << 7) & 0x9D2C5680', op1: y1, op2: ((y1 << 7) & 0x9d2c5680) >>> 0, result: y2 },
+                            { desc: 'y ^= (y << 15) & 0xEFC60000', op1: y2, op2: ((y2 << 15) & 0xefc60000) >>> 0, result: y3 },
+                            { desc: 'y ^= y >>> 18', op1: y3, op2: y3 >>> 18, result: y4 }
+                        );
+
+                        return {
+                            startX: raw,
+                            startText: `word ${slot} of 624`,
+                            steps,
+                            finalInt: y4,
+                            finalFloat: y4 / 4294967296
+                        };
+                    };
+                })(),
+
+                jvn: (() => {
+                    let state = BigInt(seed);
+                    if (state === 0n) state = 12345678n;
+                    return () => {
+                        const start = state;
+                        const sq = start * start;
+                        const padded = sq.toString().padStart(16, '0');
+                        const mid = padded.substring(4, 12);
+                        state = BigInt(mid);
+                        return {
+                            startX: start,
+                            steps: [
+                                { desc: 'state x state', op1: start, op2: start, result: sq },
+                                { desc: 'pad to 16 digits', text: padded },
+                                { desc: 'keep digits 5-12', text: `${padded.slice(0, 4)} [ ${mid} ] ${padded.slice(12)}` }
+                            ],
+                            finalInt: state,
+                            finalFloat: Number(state) / 99999999
+                        };
+                    };
+                })(),
+
+                bbs: (() => {
+                    const M = 1200000003730000000273n;
+                    let state = BigInt(seed);
+                    if (state % 2n === 0n) state += 1n;
+                    return () => {
+                        const start = state;
+                        const steps = [];
+                        let out = 0;
+                        for (let i = 0; i < 16; i++) {
+                            const prev = state;
+                            state = (prev * prev) % M;
+                            const b = Number(state & 1n);
+                            out = (out << 1) | b;
+                            steps.push({ desc: `bit ${i}: state = state^2 mod M`, op1: prev, result: state, text: `LSB = ${b}` });
+                        }
+                        return { startX: start, steps, finalInt: out, finalFloat: out / 65536 };
+                    };
+                })(),
+
+                lcg: (() => {
+                    let state = BigInt(seed);
+                    let a, c, m;
+                    try {
+                        a = BigInt(document.getElementById('lcg-a').value);
+                        c = BigInt(document.getElementById('lcg-c').value);
+                        m = BigInt(document.getElementById('lcg-m').value);
+                    } catch (e) {
+                        return null;
+                    }
+                    return () => {
+                        const start = state;
+                        const ax = a * start;
+                        const ax_c = ax + c;
+                        state = ax_c % m;
+                        const normalized = state < 0n ? state + m : state;
+                        const steps = [
+                            { desc: 'a * state', op1: start, op2: a, result: ax },
+                            { desc: '+ c', op1: ax, op2: c, result: ax_c },
+                            { desc: '% m (new state)', op1: ax_c, op2: m, result: state }
+                        ];
+                        if (normalized !== state) {
+                            steps.push({ desc: 'negative state + m', op1: state, op2: m, result: normalized });
+                        }
+                        return { startX: start, steps, finalInt: normalized, finalFloat: Number(normalized) / Number(m) };
+                    };
+                })(),
+
+                xorshift: (() => {
+                    let state = seed || 1;
+                    const a = parseInt(document.getElementById('xs-a').value);
+                    const b = parseInt(document.getElementById('xs-b').value);
+                    const c = parseInt(document.getElementById('xs-c').value);
+                    return () => {
+                        const startX = state >>> 0;
+
+                        const s1_shift = (state << a) >>> 0;
+                        state ^= state << a;
+                        const s1 = state >>> 0;
+
+                        const s2_shift = (state >>> b) >>> 0;
+                        state ^= state >>> b;
+                        const s2 = state >>> 0;
+
+                        const s3_shift = (state << c) >>> 0;
+                        state ^= state << c;
+                        const s3 = state >>> 0;
+
+                        return {
+                            startX,
+                            startBin: toBin(startX, 32),
+                            steps: [
+                                { desc: `x ^= x << ${a}`, op1: startX, op2: s1_shift, result: s1, bin: toBin(s1, 32) },
+                                { desc: `x ^= x >>> ${b}`, op1: s1, op2: s2_shift, result: s2, bin: toBin(s2, 32) },
+                                { desc: `x ^= x << ${c}`, op1: s2, op2: s3_shift, result: s3, bin: toBin(s3, 32) }
+                            ],
+                            finalInt: s3,
+                            finalFloat: s3 / 4294967296
+                        };
+                    };
+                })(),
+
+                rule30: (() => {
+                    let s = seed + 0x6D2B79F5;
+                    s = Math.imul(s ^ s >>> 15, s | 1);
+                    s ^= s + Math.imul(s ^ s >>> 7, s | 61);
+                    let state = (s ^ s >>> 14) >>> 0 || 1;
+                    return () => {
+                        const start = state;
+                        const steps = [];
+                        let out = 0;
+                        for (let i = 0; i < 32; i++) {
+                            const left = ((state << 1) | (state >>> 31)) >>> 0;
+                            const right = ((state >>> 1) | (state << 31)) >>> 0;
+                            state = (left ^ (state | right)) >>> 0;
+                            out = (out << 1) | (state & 1);
+                            steps.push({ desc: `gen ${i + 1}: L ^ (C | R)`, bin: toBin(state, 32), text: `emits ${state & 1}` });
+                        }
+                        return { startX: start, startBin: toBin(start, 32), steps, finalInt: out >>> 0, finalFloat: (out >>> 0) / 4294967296 };
+                    };
+                })(),
+
+                acorn: (() => {
+                    const k = 7;
+                    const Y = new Array(k + 1).fill(0);
+                    Y[0] = seed;
+                    for (let i = 1; i <= k; i++) Y[i] = (seed + i) % 4294967296;
+                    const M = 4294967296;
+                    return () => {
+                        const start = Y[0];
+                        const steps = [];
+                        Y[0] = (Y[0] + 1) % M;
+                        steps.push({ desc: 'Y[0] = (Y[0] + 1) % M', op1: start, result: Y[0] });
+                        for (let i = 1; i <= k; i++) {
+                            const prev = Y[i];
+                            Y[i] = (Y[i - 1] + Y[i]) % M;
+                            steps.push({ desc: `Y[${i}] = (Y[${i - 1}] + Y[${i}]) % M`, op1: Y[i - 1], op2: prev, result: Y[i] });
+                        }
+                        return { startX: start, startText: 'Y[0]', steps, finalInt: Y[k], finalFloat: Y[k] / M };
+                    };
+                })(),
+
+                squares: (() => {
+                    const M64 = 0xFFFFFFFFFFFFFFFFn;
+                    const rot32 = (v) => ((v >> 32n) | (v << 32n)) & M64;
+                    let ctr = BigInt(seed) & M64;
+                    const key = BigInt(seed ^ 0x9e3779b9);
+                    return () => {
+                        const startCtr = ctr;
+                        ctr = (ctr + 1n) & M64;
+                        let x = (ctr * key) & M64;
+                        const y = x;
+                        const z = (y + key) & M64;
+                        const steps = [
+                            { desc: 'ctr++', op1: startCtr, result: ctr },
+                            { desc: 'x = y = ctr * key mod 2^64', op1: ctr, op2: key, result: x }
+                        ];
+                        const rounds = [y, z, y];
+                        for (let r = 0; r < 3; r++) {
+                            const add = rounds[r];
+                            const sq = (x * x + add) & M64;
+                            x = rot32(sq);
+                            steps.push({ desc: `round ${r + 1}: x = x*x + ${r === 1 ? 'z' : 'y'}`, result: sq });
+                            steps.push({ desc: `round ${r + 1}: rotate 32`, result: x });
+                        }
+                        const finalInt = x & 0xFFFFFFFFn;
+                        steps.push({ desc: 'x & 0xFFFFFFFF', result: finalInt });
+                        return { startX: startCtr, startText: `ctr (key = ${key})`, steps, finalInt, finalFloat: Number(finalInt) / 4294967296 };
+                    };
+                })(),
+
+                jsf: (() => {
+                    let a = 0xf1ea5eed, b = seed, c = seed, d = seed;
+                    return () => {
+                        const a0 = a, b0 = b, c0 = c, d0 = d;
+                        const e = a - ((b << 27) | (b >>> 5));
+                        a = b ^ ((c << 17) | (c >>> 15));
+                        b = c + d;
+                        c = d + e;
+                        d = e + a;
+                        return {
+                            startText: `a=${a0 >>> 0} b=${b0 >>> 0} c=${c0 >>> 0} d=${d0 >>> 0}`,
+                            steps: [
+                                { desc: 'e = a - rot(b, 27)', op1: a0, op2: ((b0 << 27) | (b0 >>> 5)) >>> 0, result: e },
+                                { desc: 'a = b ^ rot(c, 17)', op1: b0, op2: ((c0 << 17) | (c0 >>> 15)) >>> 0, result: a },
+                                { desc: 'b = c + d', op1: c0, op2: d0, result: b },
+                                { desc: 'c = d + e', op1: d0, op2: e, result: c },
+                                { desc: 'd = e + a', op1: e, op2: a, result: d }
+                            ],
+                            finalInt: d >>> 0,
+                            finalFloat: (d >>> 0) / 4294967296
+                        };
+                    };
+                })(),
+
+                lfg: (() => {
+                    const state = new Float64Array(55);
+                    let s = seed;
+                    for (let i = 0; i < 55; i++) {
+                        s = (Math.imul(1103515245, s) + 12345) & 0x7fffffff;
+                        state[i] = s / 0x7fffffff;
+                    }
+                    let index = 0;
+                    return () => {
+                        const i = index;
+                        const j = (index + 24) % 55;
+                        const xi = state[i], xj = state[j];
+                        const sum = xi + xj;
+                        const val = sum >= 1.0 ? sum - 1.0 : sum;
+                        state[i] = val;
+                        index = (index + 1) % 55;
+                        return {
+                            startText: `i = ${i}, lag j = ${j}`,
+                            steps: [
+                                { desc: `x[${i}] + x[${j}]`, op1: xi, op2: xj, result: sum, fmt: 'float' },
+                                { desc: sum >= 1.0 ? 'sum >= 1, subtract 1' : 'sum < 1, keep as is', result: val, fmt: 'float' },
+                                { desc: `x[${i}] = result`, result: val, fmt: 'float' }
+                            ],
+                            finalFloat: val
+                        };
+                    };
+                })(),
+
+                awc: (() => {
+                    const state = new Uint32Array(21);
+                    let s = seed;
+                    for (let i = 0; i < 21; i++) {
+                        s = Math.imul(s, 1103515245) + 12345 | 0;
+                        state[i] = s >>> 0;
+                    }
+                    let carry = 0;
+                    let i = 0;
+                    return () => {
+                        const idx = i;
+                        const j = (i + 19) % 21;
+                        const carryIn = carry;
+                        const sum = state[idx] + state[j] + carryIn;
+                        carry = sum > 0xFFFFFFFF ? 1 : 0;
+                        const out = sum >>> 0;
+                        const prev = state[idx];
+                        state[idx] = out;
+                        i = (i + 1) % 21;
+                        return {
+                            startText: `i = ${idx}, lag j = ${j}, carry in = ${carryIn}`,
+                            steps: [
+                                { desc: `x[${idx}] + x[${j}]`, op1: prev, op2: state[j], result: prev + state[j] },
+                                { desc: `+ carry (${carryIn})`, result: sum },
+                                { desc: `carry out = ${carry}`, text: sum > 0xFFFFFFFF ? 'sum overflowed 32 bits' : 'no overflow' },
+                                { desc: `x[${idx}] = sum >>> 0`, result: out }
+                            ],
+                            finalInt: out,
+                            finalFloat: out / 4294967296
+                        };
+                    };
+                })(),
+
+                swb: (() => {
+                    const state = new Uint32Array(21);
+                    let s = seed;
+                    for (let i = 0; i < 21; i++) {
+                        s = Math.imul(s, 1103515245) + 12345 | 0;
+                        state[i] = s >>> 0;
+                    }
+                    let borrow = 0;
+                    let i = 0;
+                    return () => {
+                        const idx = i;
+                        const j = (i + 19) % 21;
+                        const borrowIn = borrow;
+                        const prev = state[idx];
+                        const diff = prev - state[j] - borrowIn;
+                        borrow = diff < 0 ? 1 : 0;
+                        const out = diff >>> 0;
+                        state[idx] = out;
+                        i = (i + 1) % 21;
+                        return {
+                            startText: `i = ${idx}, lag j = ${j}, borrow in = ${borrowIn}`,
+                            steps: [
+                                { desc: `x[${idx}] - x[${j}]`, op1: prev, op2: state[j], result: prev - state[j] },
+                                { desc: `- borrow (${borrowIn})`, result: diff },
+                                { desc: `borrow out = ${borrow}`, text: diff < 0 ? 'difference went negative' : 'no borrow' },
+                                { desc: `x[${idx}] = diff >>> 0`, result: out }
+                            ],
+                            finalInt: out,
+                            finalFloat: out / 4294967296
+                        };
+                    };
+                })(),
+
+                pcg: (() => {
+                    const P = createPCG(seed);
+                    return () => {
+                        const r = P.next();
+                        return {
+                            startX: r.old,
+                            startText: `inc = ${P.inc}`,
+                            steps: [
+                                { desc: 'state = state * 6364136223846793005 + inc', op1: r.old, op2: P.inc, result: r.next },
+                                { desc: 'XSH: (old >> 18) ^ old', op1: r.old, result: r.shifted },
+                                { desc: 'XSH: >> 27, keep 32 bits', op1: r.shifted, result: r.xorshifted },
+                                { desc: 'rot = old >> 59 (top 5 bits)', op1: r.old, result: r.rot },
+                                { desc: `RR: rotate right by ${r.rot}`, op1: r.xorshifted, result: r.out }
+                            ],
+                            finalInt: r.out,
+                            finalFloat: r.out / 4294967296
+                        };
+                    };
+                })(),
+
+                lfsr: (() => {
+                    const L = createLFSR(seed);
+                    const { width, bits, taps, type } = L.cfg;
+                    const denom = Math.pow(2, bits);
+                    return () => {
+                        const start = L.getState();
+                        const steps = [{
+                            desc: `tap mask 0x${taps.toString(16).toUpperCase()}`,
+                            bin: toBin(taps, width),
+                            text: type === 'galois'
+                                ? 'XORed into the register whenever the shifted-out bit is 1'
+                                : 'parity of these bits is fed back into the MSB'
+                        }];
+                        let out = 0;
+                        for (let i = 0; i < bits; i++) {
+                            const r = L.shift();
+                            out = out * 2 + r.outBit;
+                            steps.push({
+                                desc: `clock ${i + 1}`,
+                                bin: toBin(r.next, width),
+                                text: type === 'galois'
+                                    ? `out ${r.outBit}${r.outBit ? ' -> XOR taps' : ''}`
+                                    : `out ${r.outBit}, feedback ${r.feedback}`
+                            });
+                        }
+                        return {
+                            startX: start,
+                            startBin: toBin(start, width),
+                            steps,
+                            finalInt: out,
+                            finalFloat: out / denom
+                        };
+                    };
+                })()
+            };
+        }
+
+        const algoInfo = {
+            'math': { how: "The browser's own generator. V8 keeps a 128-bit xorshift128+ state per context, refills a batch of doubles at a time, and hands them out. That state is unreachable from script and is not seeded by this page, so the trace can only show the value that comes back.", title: "Math.random()", trivia: "Native browser implementation, ignores seed. Typically XorShift128+. Not cryptographically secure.", code: "() => Math.random()" },
+            'crypto': { how: "Not an algorithm you can step. The browser asks the operating system's CSPRNG, which mixes hardware entropy through a cipher-based DRBG and reseeds itself. Each call is independent of the last, so there is no state to carry from one row to the next.", title: "crypto.getRandomValues()", trivia: "Cryptographically Secure PRNG (CSPRNG) provided by the host OS, ignores seed. Suitable for security/cryptography, heavily decorrelated.", code: "const buffer = new Uint32Array(16384);\nwindow.crypto.getRandomValues(buffer);" },
+            'lcg': { how: "One multiply, one add, one modulo. The state hops around the integers mod m. All the quality lives in the choice of a, c and m: pick badly and consecutive outputs fall onto a small number of parallel planes (Marsaglia's theorem), which is exactly what RANDU shows.", title: "Linear Congruential Generator", trivia: "One of the oldest PRNG algorithms (Lehmer, 1951). Fast and simple, but has severe structural flaws in higher dimensions known as Marsaglia's Theorem (planes).", code: "state = (a * state + c) % m;\nreturn state / m;" },
+            'xorshift': { how: "Three shift-and-XOR steps, no multiplication anywhere. Each step mixes bits into positions they had not reached yet - the left shifts push low bits upward, the right shift pulls high bits down. The triple (a, b, c) has to be chosen so the 32x32 bit matrix has full order, or the period collapses.", title: "Xorshift32", trivia: "Invented by George Marsaglia in 2003. Extremely fast, using only bitwise XOR and bit shifts. Period of 2^32 - 1.", code: "state ^= state << a;\nstate ^= state >>> b;\nstate ^= state << c;\nreturn state;" },
+            'mulberry': { how: "A counter plus a strong output mixer. The state is only `a`, bumped by a fixed odd constant, so the state itself is a boring ramp. Every bit of apparent randomness comes from the finalizer: two multiply-XOR-shift rounds that avalanche that ramp into an unrecognisable 32-bit value.", title: "Mulberry32", trivia: "Created by Tommy Ettinger. 32-bit state PRNG with excellent avalanche properties. Very common in JavaScript for its 32-bit seedability.", code: "let t = a += 0x6D2B79F5;\nt = Math.imul(t ^ t >>> 15, t | 1);\nt ^= t + Math.imul(t ^ t >>> 7, t | 61);\nreturn ((t ^ t >>> 14) >>> 0) / 4294967296;" },
+            'mt': { how: "A 624-word state advanced in bulk. The twist regenerates all 624 words at once from a linear recurrence over GF(2). Words are then read out one at a time, each passed through the tempering function below, which fixes the poor bit distribution the raw recurrence leaves behind. When the words run out, the twist runs again.", title: "Mersenne Twister (MT19937)", trivia: "Developed by Matsumoto and Nishimura (1997). Massive period of 2^19937 - 1. Was the default in many major languages (Python, PHP, Ruby, C++).", code: "y ^= (y >>> 11);\ny ^= (y << 7) & 0x9d2c5680;\ny ^= (y << 15) & 0xefc60000;\ny ^= (y >>> 18);" },
+            'jvn': { how: "Square the state, keep the middle digits. Squaring an 8-digit number gives up to 16 digits, so padding to 16 and slicing digits 5-12 takes the middle. Those digits depend on every digit of the input, which is the idea - but nothing keeps the value from shrinking, and once it reaches zero it stays there forever.", title: "Middle Square", trivia: "Invented by John von Neumann in 1949. Extracts the middle digits of a squared number. Historically significant but practically terrible; often collapses to zero.", code: "let sq = (state * state).toString().padStart(16, '0');\nstate = BigInt(sq.substring(4, 12));" },
+            'bbs': { how: "Repeated modular squaring, one output bit at a time. x = x*x mod M, keeping only the lowest bit of each square. Recovering the state from those bits is as hard as factoring M - that is the security argument, and also why it needs 16 big-integer squarings per output and is far too slow for simulation.", title: "Blum Blum Shub", trivia: "Proposed in 1986 by L. Blum, M. Blum, and M. Shub. CSPRNG based on the computational difficulty of quadratic residuosity (integer factorization).", code: "state = (state * state) % M;\nout = (out << 1) | Number(state & 1n);" },
+            'rule30': { how: "A cellular automaton rather than arithmetic. All 32 cells update simultaneously to `left XOR (centre OR right)`, with the row wrapping at the edges. One bit is harvested per generation, so 32 generations produce one output. An extremely simple rule with no visible structure in the result.", title: "Rule 30 CA", trivia: "Introduced by Stephen Wolfram in 1983. A 1D cellular automaton that generates complex, chaotic patterns from simple bitwise rules.", code: "let left = (state << 1) | (state >>> 31);\nlet right = (state >>> 1) | (state << 31);\nstate = (left ^ (state | right)) >>> 0;" },
+            'acorn': { how: "A cascade of running sums. Y[0] is a plain counter; each Y[i] adds the one below it, mod 2^32. The k-th accumulator ends up being a k-fold sum of the counter, which spreads the counter's low-order regularity up into the high bits. Quality improves as k grows.", title: "ACORN", trivia: "Additive Congruential Random Number generator (Roy Wikramaratna, 1989). Uses a k-th order linear recurrence modulo a power of two.", code: "for (let i = 1; i <= k; i++) {\n  Y[i] = (Y[i - 1] + Y[i]) % M;\n}" },
+            'squares': { how: "Counter-based, like Mulberry but 64-bit wide. ctr * key seeds a value that is squared and rotated three times, adding y or z back each round. Squaring propagates bits upward and the 32-bit rotation brings the well-mixed high half back down to be squared again. No round depends on the previous output, so any output can be computed directly from its counter.", title: "Squares RNG", trivia: "Published by Bernard Widynski in 2020. Uses a Weyl sequence and successive squaring to achieve high statistical quality and speed.", code: "const M64 = 0xFFFFFFFFFFFFFFFFn;\nx = (x * x + y) &amp; M64;\nx = ((x &gt;&gt; 32n) | (x &lt;&lt; 32n)) &amp; M64;" },
+            'jsf': { how: "Four 32-bit words stirred with rotate, XOR and add. There are no magic constants beyond the initial `a`; the chaos comes from feeding each word into the next around a cycle. There is no proof of period - Jenkins found it empirically - and a small number of seeds do land on short cycles.", title: "Bob Jenkins' Small Fast (JSF)", trivia: "Created by Bob Jenkins (2007). A chaotic PRNG with a small state (128 bits) but excellent statistical properties and speed.", code: "e = a - ((b << 27) | (b >>> 5));\na = b ^ ((c << 17) | (c >>> 15));\nb = c + d; c = d + e; d = e + a;" },
+            'lfg': { how: "Add two earlier outputs together. x[i] = x[i] + x[i-j], wrapped back into [0,1). Because it only ever adds, it can never mix bits across positions - the low bit of the result is just the XOR of two low bits - so it fails bit-plane tests despite an enormous period.", title: "Lagged Fibonacci Generator", trivia: "Generalization of the Fibonacci sequence. Known for very long periods but can be highly sensitive to initial seed distributions.", code: "let j = (index + 24) % 55;\nlet val = state[index] + state[j];\nif (val >= 1.0) val -= 1.0;\nstate[index] = val;" },
+            'awc': { how: "Lagged Fibonacci plus a carry bit. The carry out of each addition feeds into the next, coupling the lags together and lengthening the period enormously over plain LFG. That single bit is the whole difference, and it is also why the real state is one bit larger than the array suggests.", title: "Add-With-Carry", trivia: "Invented by Marsaglia and Zaman (1991). Similar to LFG but includes a carry bit, massively increasing the sequence period length.", code: "let sum = state[index] + state[j] + carry;\ncarry = sum >= 4294967296 ? 1 : 0;\nstate[index] = sum >>> 0;" },
+            'swb': { how: "The subtractive twin of AWC: a borrow propagates where AWC carries. Same structure, same huge period, and the same weakness - it is still a lag-based recurrence, so triples of outputs lie on a lattice. RANLUX patches this by throwing most of the numbers away.", title: "Subtract-With-Borrow", trivia: "By Marsaglia and Zaman (1991). The inverse of AWC. Highly influential structure used as the core of famous PRNGs like RANLUX.", code: "let diff = state[index] - state[j] - borrow;\nborrow = diff < 0 ? 1 : 0;\nstate[index] = diff >>> 0;" },
+            'pcg': { how: "An LCG with its output repaired afterwards. The 64-bit state advances by a plain multiply-and-add, which on its own has the same weak low bits as any LCG. The permutation fixes it at the output: XOR the state's high bits downward and shift to 32 bits (XSH), then rotate that word by an amount read from the state's own top 5 bits (RR). The rotation is the trick - it varies per output, so no bit position keeps a fixed relationship to the state.", title: "PCG32 (XSH-RR)", trivia: "Introduced by Melissa O'Neill in 2014. Its insight was that an LCG's weakness lives in how the state is exposed, not in the recurrence itself, so it permutes the output instead of complicating the state. Small, fast, and it passes TestU01 BigCrush at 64 bits of state.", code: "state = state * 6364136223846793005 + inc;\nxorshifted = ((old &gt;&gt; 18) ^ old) &gt;&gt; 27;\nrot = old &gt;&gt; 59;\nreturn (xorshifted &gt;&gt;&gt; rot)\n     | (xorshifted &lt;&lt; ((-rot) &amp; 31));" },
+            'lfsr': { how: "One bit out per clock. The register shifts right; in Fibonacci form the parity of the tapped bits is fed into the top, and in Galois form the tap mask is XORed into the register whenever the bit falling off the end is a 1. The two are the same polynomial seen from opposite ends. Bits are collected until enough have fallen out to build one output.", title: "Linear-Feedback Shift Register", trivia: "Popularised for simulation by Tausworthe (1965) and long a staple of hardware (CRCs, GPS codes, Wi-Fi scramblers). The register shifts one bit per clock while a XOR of tapped bits feeds back in. A primitive polynomial gives a maximal period of 2^n - 1, but the output is purely linear: 2n observed bits recover the entire state via Berlekamp-Massey.", code: "// Fibonacci (external XOR)\nfeedback = parity(state &amp; taps);\nstate = (state &gt;&gt;&gt; 1) | (feedback &lt;&lt; (n - 1));\n\n// Galois (internal XOR)\nlsb = state &amp; 1;\nstate &gt;&gt;&gt;= 1;\nif (lsb) state ^= taps;" }
+        };
+
+        // What each display mode shows, and what to look for in it.
+        const modeInfo = {
+            'plot': {
+                title: "Scatter Plot",
+                trivia: "Takes outputs in pairs and plots them as (x, y) points. It answers one question: does the generator fill the plane evenly? Bands, grids, lattices or empty regions mean consecutive values are correlated - this is where RANDU and other bad LCGs show their Marsaglia planes. It is a blunt instrument, though: a generator can look flawless here and still have individual bits that are badly broken.",
+                code: "x = gen();\ny = gen();\nplot(x * width, y * height);"
+            },
+            'bits': {
+                title: "Bit Planes",
+                trivia: "One output per row, one column per bit - most significant on the left, least significant on the right. Each column tracks a single bit position over time. You want featureless noise in every column; vertical stripes, solid blocks, or a visibly coarser texture toward the right expose bits with short periods. An LCG mod 2^k has a lowest bit that simply alternates. The strip underneath is the fraction of 1s per bit, turning red when it strays from half - but note that an alternating bit still sits at exactly 0.5, so the pattern above is the real tell.",
+                code: "u = floor(gen() * 2**nbits);\nfor (sig = 0; sig < nbits; sig++)\n  plot(bitOf(u, sig), column, row);"
+            },
+            'lattice': {
+                title: "3D Lattice",
+                trivia: "Plots outputs three at a time as (x, y, z) points in a cube, which you can rotate by dragging. This is where the scatter plot's blind spot lives: every linear congruential generator's triples fall onto a family of parallel planes (Marsaglia, 1968), and from most angles the cloud looks like harmless noise. Turn it until you are sighting along the planes and they snap into flat sheets. RANDU is the notorious case - its entire output lies on just 15 of them. Find Lattice Planes searches small integer normals for that structure and aims the camera at it.",
+                code: "x = gen(); y = gen(); z = gen();\n// rotate, then project\nk = focal / (dist + z_rot);\nplot(cx + x_rot * k, cy - y_rot * k);"
+            },
+            'trace': {
+                title: "Step Trace",
+                trivia: "Runs the generator one output at a time and shows every intermediate value - each shift, XOR, multiply, rotate and mask - in decimal and hex, with the shift-register algorithms also shown in binary. Use it to follow the algorithm line by line and watch the state carry from one step into the next. The panel at the top of the view holds the source and an explanation of how that algorithm works.",
+                code: "record = {\n  startX: state,\n  steps: [ {desc, op1, op2, result}, ... ],\n  finalInt, finalFloat\n};"
+            }
+        };
+
+        function showTooltip(el, info) {
+            const tooltip = document.getElementById('tooltip');
+            tooltip.innerHTML = `<h3>${info.title}</h3><p>${info.trivia}</p>` +
+                                (info.code ? `<pre><code>${info.code}</code></pre>` : '');
+            const rect = el.getBoundingClientRect();
+            const sidebar = document.querySelector('.sidebar').getBoundingClientRect();
+            tooltip.style.top = `${Math.max(10, Math.min(rect.top, window.innerHeight - 340))}px`;
+            // Clear the sidebar even for the narrow mode buttons.
+            tooltip.style.left = `${Math.max(rect.right, sidebar.right) + 15}px`;
+            tooltip.classList.add('visible');
+        }
+
+        function attachTooltips(selector, prefix, table) {
+            document.querySelectorAll(selector).forEach(btn => {
+                const info = table[btn.id.replace(prefix, '')];
+                if (!info) return;
+                btn.addEventListener('mouseenter', () => showTooltip(btn, info));
+                btn.addEventListener('mouseleave', () =>
+                    document.getElementById('tooltip').classList.remove('visible'));
+            });
+        }
+
+        attachTooltips('.sidebar-scroll button[id^="btn-"]', 'btn-', algoInfo);
+        attachTooltips('.mode-toggle button[id^="btn-mode-"]', 'btn-mode-', modeInfo);
+
+        // ------------------------------------------------------------------
+        // Trace rendering
+        // ------------------------------------------------------------------
+        const MAX_TRACE_CARDS = 200;
+        let traceStepper = null;
+        let traceIteration = 0;
+
+        function esc(s) {
+            return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+        }
+
+        function chip(val, highlight, fmt) {
+            if (val === undefined || val === null) return '';
+            if (fmt === 'float') return `<span class="chip-float">${Number(val).toFixed(6)}</span>`;
+
+            let big;
+            try {
+                big = typeof val === 'bigint' ? BigInt(val) : BigInt(Math.trunc(Number(val)));
+            } catch (e) {
+                return `<span class="chip">${esc(val)}</span>`;
+            }
+
+            const neg = big < 0n;
+            const abs = neg ? -big : big;
+            let hex = abs.toString(16).toUpperCase();
+            hex = hex.padStart(hex.length <= 8 ? 8 : (hex.length <= 16 ? 16 : hex.length), '0');
+
+            // Some generators (Squares) grow BigInts far past 64 bits; abbreviate for readability.
+            let dec = big.toString(10);
+            let title = '';
+            if (dec.length > 34) {
+                title = ` title="${dec}"`;
+                dec = `${dec.slice(0, 16)}…${dec.slice(-6)} (${dec.length} digits)`;
+            }
+            if (hex.length > 34) hex = `${hex.slice(0, 12)}…${hex.slice(-4)}`;
+
+            return `<span class="chip"${title}>` +
+                   `<span class="chip-dec${highlight ? ' hl' : ''}">${dec}</span>` +
+                   `<span class="chip-hex">${neg ? '-' : ''}0x${hex}</span></span>`;
+        }
+
+        function renderRecord(r) {
+            const start = r.startX !== undefined
+                ? chip(r.startX)
+                : `<span class="step-text">${esc(r.startText || 'n/a')}</span>`;
+            const startExtra = (r.startX !== undefined && r.startText) ? `<span class="step-text">${esc(r.startText)}</span>` : '';
+            const startBin = r.startBin ? `<span class="bin">${esc(r.startBin)}</span>` : '';
+
+            const steps = r.steps.map(s => {
+                let ops = '';
+                if (s.op1 !== undefined) ops += chip(s.op1, false, s.fmt);
+                if (s.op2 !== undefined) ops += `<span class="op-sep">and</span>${chip(s.op2, false, s.fmt)}`;
+                if (s.result !== undefined) {
+                    if (ops) ops += '<span class="op-arrow">&rarr;</span>';
+                    ops += chip(s.result, true, s.fmt);
+                }
+                if (s.bin) ops += `<span class="bin">${esc(s.bin)}</span>`;
+                if (s.text) ops += `<span class="step-text">${esc(s.text)}</span>`;
+                return `<div class="trace-step"><div class="step-desc">${esc(s.desc)}</div><div class="step-ops">${ops}</div></div>`;
+            }).join('');
+
+            const intBox = r.finalInt !== undefined
+                ? `<div><span class="lbl">Raw integer output</span>${chip(r.finalInt, true)}</div>`
+                : '';
+
+            return `<div class="trace-card">
+                <div class="trace-card-head">
+                    <span class="idx">Step ${r.iteration}</span>
+                    <span class="start">Input state: ${start}${startExtra}${startBin}</span>
+                </div>
+                <div>${steps}</div>
+                <div class="trace-out">
+                    ${intBox}
+                    <div class="out-float"><span class="lbl">Final float (0 to 1)</span><span class="chip-float">${Number(r.finalFloat).toFixed(6)}</span></div>
+                </div>
+            </div>`;
+        }
+
+        let explainVisible = true;
+        function toggleExplain() {
+            explainVisible = !explainVisible;
+            document.getElementById('trace-explain').classList.toggle('hidden', !explainVisible);
+            document.getElementById('btn-explain').innerText = explainVisible ? 'Hide code' : 'Show code';
+        }
+
+        function updateTraceLabel() {
+            document.getElementById('trace-iteration').innerText = `Iteration ${traceIteration}`;
+        }
+
+        function resetTrace() {
+            errorLog.innerText = "";
+            errorLog.classList.add('hidden');
+
+            const seed = parseInt(document.getElementById('global-seed').value) || 1;
+            traceStepper = getSteppers(seed)[currentAlgo] || null;
+            traceIteration = 0;
+
+            const info = algoInfo[currentAlgo];
+            document.getElementById('trace-algo-name').innerText = info ? info.title : currentAlgo;
+
+            // Header explainer: what this algorithm does, and the lines the trace walks through.
+            document.getElementById('explain-title').innerText = info ? info.title : currentAlgo;
+            document.getElementById('explain-how').textContent = info && info.how ? info.how : '';
+            document.getElementById('explain-code').innerHTML = `<code>${info && info.code ? info.code : ''}</code>`;
+
+            const scroll = document.getElementById('trace-scroll');
+            scroll.innerHTML = traceStepper
+                ? '<div class="trace-empty" id="trace-placeholder">Press <strong>Step</strong> to advance the generator one output at a time.</div>'
+                : '<div class="trace-empty">No step trace is available for this algorithm.</div>';
+
+            updateTraceLabel();
+        }
+
+        function traceStep(count) {
+            if (!traceStepper) return;
+
+            const scroll = document.getElementById('trace-scroll');
+            const placeholder = document.getElementById('trace-placeholder');
+            if (placeholder) placeholder.remove();
+
+            let html = '';
+            for (let i = 0; i < count; i++) {
+                let record;
+                try {
+                    record = traceStepper();
+                } catch (e) {
+                    errorLog.innerText = `Trace error: ${e.message}`;
+                    errorLog.classList.remove('hidden');
+                    break;
+                }
+                record.iteration = ++traceIteration;
+                html += renderRecord(record);
+            }
+
+            scroll.insertAdjacentHTML('beforeend', html);
+            while (scroll.children.length > MAX_TRACE_CARDS) scroll.removeChild(scroll.firstElementChild);
+
+            updateTraceLabel();
+            scroll.scrollTop = scroll.scrollHeight;
+        }
+
+        // ------------------------------------------------------------------
+        // Bit-plane raster
+        //
+        // One output per row, one column per bit position (MSB left, LSB right).
+        // A scatter plot only shows the value as a whole; this shows each bit
+        // separately, which is where generators like an LCG mod 2^k give
+        // themselves away (the low bit has period 2 and stripes).
+        // ------------------------------------------------------------------
+
+        // Natural output width per algorithm. Rendering a 16-bit generator across
+        // 32 columns would paint a black band that looks like a defect but is only
+        // an artefact of the scaling, so each one is drawn at its own width.
+        const OUTPUT_BITS = {
+            math: 32, crypto: 32, jvn: 26, xorshift: 32, mulberry: 32, mt: 32,
+            bbs: 16, rule30: 32, acorn: 32, squares: 32, jsf: 32, pcg: 32,
+            lfg: 32, awc: 32, swb: 32
+        };
+
+        function getOutputBits() {
+            // LCG and LFSR widths depend on their own settings.
+            if (currentAlgo === 'lcg') {
+                try {
+                    const m = BigInt(document.getElementById('lcg-m').value);
+                    if (m <= 1n) return { bits: 32, exact: true };
+                    let len = 0;
+                    for (let v = m; v > 0n; v >>= 1n) len++;
+                    const isPow2 = (m & (m - 1n)) === 0n;
+                    return { bits: Math.min(32, Math.max(1, len - 1)), exact: isPow2 };
+                } catch (e) {
+                    return { bits: 32, exact: true };
+                }
+            }
+            if (currentAlgo === 'lfsr') return { bits: readLFSRConfig().bits, exact: true };
+            return { bits: OUTPUT_BITS[currentAlgo] || 32, exact: currentAlgo !== 'jvn' };
+        }
+
+        function renderBitPlanes() {
+            errorLog.innerText = "";
+            errorLog.classList.add('hidden');
+
+            const W = canvas.width, H = canvas.height;
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, W, H);
+
+            const seed = parseInt(document.getElementById('global-seed').value) || 1;
+            const points = parseInt(document.getElementById('points-count').value) || 10000;
+            const gen = getGenerators(seed)[currentAlgo];
+            if (!gen) return;
+
+            const { bits: nbits, exact } = getOutputBits();
+            const padL = 14, padR = 14, padT = 34, padB = 64;
+            const plotW = W - padL - padR;
+            const plotH = H - padT - padB;
+            if (plotW <= 0 || plotH <= 0 || nbits < 1) return;
+
+            const colW = plotW / nbits;
+            const gap = colW > 6 ? Math.min(3, colW * 0.12) : 0;
+            const barW = Math.max(1, colW - gap);
+
+            const MIN_ROW_H = 2;
+            const rows = Math.max(1, Math.min(points, Math.floor(plotH / MIN_ROW_H)));
+            const rowH = Math.max(MIN_ROW_H, Math.min(4, plotH / rows));
+
+            // Column index 0 is the MSB, so significance `sig` sits at column nbits-1-sig.
+            const colX = sig => padL + (nbits - 1 - sig) * colW;
+
+            const ones = new Array(nbits).fill(0);
+            const scale = Math.pow(2, nbits);
+
+            ctx.fillStyle = '#00ffcc';
+            for (let r = 0; r < rows; r++) {
+                // Divide rather than shift: nbits can be 32, where << would go signed.
+                let u = Math.floor(gen() * scale);
+                const y = padT + r * rowH;
+                for (let sig = 0; sig < nbits; sig++) {
+                    const bit = u % 2;
+                    u = (u - bit) / 2;
+                    if (bit) {
+                        ones[sig]++;
+                        ctx.fillRect(colX(sig), y, barW, rowH);
+                    }
+                }
+            }
+
+            // Bit-significance axis
+            ctx.font = '10px monospace';
+            ctx.textBaseline = 'alphabetic';
+            if (colW >= 14) {
+                ctx.fillStyle = '#777';
+                ctx.textAlign = 'center';
+                for (let sig = 0; sig < nbits; sig++) {
+                    if (sig % 4 === 0 || sig === nbits - 1) {
+                        ctx.fillText(String(sig), colX(sig) + barW / 2, padT - 7);
+                    }
+                }
+            }
+            ctx.fillStyle = '#555';
+            ctx.textAlign = 'left';
+            ctx.fillText('MSB', padL, padT - 20);
+            ctx.textAlign = 'right';
+            ctx.fillText('LSB', W - padR, padT - 20);
+
+            // Fraction-of-ones strip. Catches stuck bits; note that an alternating
+            // bit still sits at exactly 0.5, so the raster above is the real tell.
+            const dsTop = padT + plotH + 14, dsH = 22;
+            ctx.fillStyle = '#181818';
+            ctx.fillRect(padL, dsTop, plotW, dsH);
+            for (let sig = 0; sig < nbits; sig++) {
+                const frac = ones[sig] / rows;
+                ctx.fillStyle = Math.abs(frac - 0.5) > 0.08 ? '#ff5555' : '#00ffcc';
+                ctx.fillRect(colX(sig), dsTop + dsH - frac * dsH, barW, frac * dsH);
+            }
+            ctx.strokeStyle = '#666';
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.moveTo(padL, dsTop + dsH / 2);
+            ctx.lineTo(padL + plotW, dsTop + dsH / 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.font = '11px monospace';
+            ctx.fillStyle = '#888';
+            ctx.textAlign = 'left';
+            let caption = `${nbits} bits per output  |  ${rows} outputs, newest at the bottom  |  bar = fraction of 1s per bit`;
+            if (!exact) caption += '  |  range is not a power of 2, so bits are resampled';
+            ctx.fillText(caption, padL, H - 12);
+        }
+
+        // ------------------------------------------------------------------
+        // 3D lattice
+        //
+        // Plots consecutive outputs as (x, y, z) triples. Every LCG's triples lie
+        // on a family of parallel planes (Marsaglia, 1968); rotate until you are
+        // looking along them and the planes show up edge-on as stripes. RANDU is
+        // the famous case - its whole output falls onto just 15 planes.
+        // ------------------------------------------------------------------
+        let latticePts = null;
+        let latYaw = 0.6, latPitch = 0.3, latZoom = 1;
+        let latSpin = false, latSpinRAF = null;
+        let latNote = '';
+
+        function resetLatticeView() {
+            latYaw = 0.6; latPitch = 0.3; latZoom = 1;
+            latNote = '';
+            document.getElementById('plane-report').innerText = 'Drag to rotate, scroll to zoom.';
+            drawLattice();
+        }
+
+        function stopSpin() {
+            latSpin = false;
+            if (latSpinRAF) { cancelAnimationFrame(latSpinRAF); latSpinRAF = null; }
+            const b = document.getElementById('btn-spin');
+            if (b) b.classList.remove('active');
+        }
+
+        function toggleSpin() {
+            if (latSpin) { stopSpin(); return; }
+            latSpin = true;
+            document.getElementById('btn-spin').classList.add('active');
+            const step = () => {
+                if (!latSpin || currentMode !== 'lattice') { stopSpin(); return; }
+                latYaw += 0.005;
+                drawLattice();
+                latSpinRAF = requestAnimationFrame(step);
+            };
+            latSpinRAF = requestAnimationFrame(step);
+        }
+
+        function renderLattice() {
+            errorLog.innerText = "";
+            errorLog.classList.add('hidden');
+
+            const seed = parseInt(document.getElementById('global-seed').value) || 1;
+            const points = parseInt(document.getElementById('points-count').value) || 10000;
+            const gen = getGenerators(seed)[currentAlgo];
+            if (!gen) return;
+
+            // Cached so dragging re-projects the same cloud instead of regenerating it.
+            const n = Math.max(1, Math.min(points, 60000));
+            latticePts = new Float32Array(n * 3);
+            for (let i = 0; i < n * 3; i++) latticePts[i] = gen();
+
+            drawLattice();
+        }
+
+        function latProject(x, y, z, cy, sy, cp, sp, cx, cyc, scale) {
+            const x1 = x * cy - z * sy;
+            const z1 = x * sy + z * cy;
+            const y2 = y * cp - z1 * sp;
+            const z2 = y * sp + z1 * cp;
+            const k = 2.2 / (3.2 + z2);          // perspective
+            return [cx + x1 * k * scale, cyc - y2 * k * scale, z2];
+        }
+
+        function drawLattice() {
+            if (!latticePts) return;
+            const W = canvas.width, H = canvas.height;
+            if (W < 2 || H < 2) return;
+
+            const cy = Math.cos(latYaw), sy = Math.sin(latYaw);
+            const cp = Math.cos(latPitch), sp = Math.sin(latPitch);
+            const cx = W / 2, cyc = H / 2;
+            const scale = Math.min(W, H) * 0.62 * latZoom;
+
+            // Written straight into an ImageData buffer; a fillRect per point is far
+            // too slow to keep up with dragging at tens of thousands of points.
+            const img = ctx.createImageData(W, H);
+            const buf = new Uint32Array(img.data.buffer);
+            buf.fill(0xFF000000);
+
+            const N = latticePts.length / 3;
+            const fat = N < 20000;
+            for (let i = 0; i < N; i++) {
+                const x = latticePts[i * 3] - 0.5;
+                const y = latticePts[i * 3 + 1] - 0.5;
+                const z = latticePts[i * 3 + 2] - 0.5;
+
+                const x1 = x * cy - z * sy;
+                const z1 = x * sy + z * cy;
+                const y2 = y * cp - z1 * sp;
+                const z2 = y * sp + z1 * cp;
+                const k = 2.2 / (3.2 + z2);
+
+                const px = (cx + x1 * k * scale) | 0;
+                const py = (cyc - y2 * k * scale) | 0;
+                if (px < 0 || px >= W || py < 0 || py >= H) continue;
+
+                // Nearer points brighter, so the cloud reads as a solid volume.
+                let t = 0.5 - z2 * 0.62;
+                t = t < 0.15 ? 0.15 : (t > 1 ? 1 : t);
+                const g = (90 + 165 * t) | 0;
+                const b = (60 + 144 * t) | 0;
+                const col = 0xFF000000 | (b << 16) | (g << 8);
+
+                buf[py * W + px] = col;
+                if (fat) {
+                    if (px + 1 < W) buf[py * W + px + 1] = col;
+                    if (py + 1 < H) {
+                        buf[(py + 1) * W + px] = col;
+                        if (px + 1 < W) buf[(py + 1) * W + px + 1] = col;
+                    }
+                }
+            }
+            ctx.putImageData(img, 0, 0);
+
+            // Unit-cube wireframe for orientation
+            const C = [];
+            for (let i = 0; i < 8; i++) {
+                C.push(latProject((i & 1) - 0.5, ((i >> 1) & 1) - 0.5, ((i >> 2) & 1) - 0.5,
+                                  cy, sy, cp, sp, cx, cyc, scale));
+            }
+            const EDGES = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+            ctx.strokeStyle = 'rgba(0, 255, 204, 0.22)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (const [a, b] of EDGES) {
+                ctx.moveTo(C[a][0], C[a][1]);
+                ctx.lineTo(C[b][0], C[b][1]);
+            }
+            ctx.stroke();
+
+            ctx.font = '11px monospace';
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#888';
+            ctx.fillText(`${N.toLocaleString()} triples (x, y, z) from consecutive outputs  |  ` +
+                         `yaw ${(latYaw * 180 / Math.PI).toFixed(0)}°  pitch ${(latPitch * 180 / Math.PI).toFixed(0)}°  ` +
+                         `zoom ${latZoom.toFixed(2)}x`, 14, H - 28);
+            ctx.fillStyle = latNote ? '#ffc862' : '#666';
+            ctx.fillText(latNote || 'Drag to rotate, scroll to zoom. Look for the cloud collapsing into flat sheets.', 14, H - 12);
+        }
+
+        // Searches small integer normals for the plane family the triples lie on.
+        // For a lattice generator the normal is an exact integer vector, so this
+        // finds it precisely rather than approximating a direction.
+        function findPlanes() {
+            if (!latticePts) return;
+            stopSpin();
+            const report = document.getElementById('plane-report');
+            report.innerText = 'Searching...';
+
+            const N = Math.min(4000, latticePts.length / 3);
+            const BINS = 512;
+            const hist = new Uint8Array(BINS);
+            const gcd = (a, b) => b ? gcd(b, a % b) : a;
+
+            let best = { score: -1, n: null, planes: 0 };
+            for (let a = 0; a <= 9; a++) {
+                for (let b = -9; b <= 9; b++) {
+                    for (let c = -9; c <= 9; c++) {
+                        if (a === 0 && (b < 0 || (b === 0 && c <= 0))) continue;   // drop sign duplicates
+                        if (a === 0 && b === 0 && c === 0) continue;
+                        if (gcd(gcd(Math.abs(a), Math.abs(b)), Math.abs(c)) !== 1) continue;
+
+                        // x, y, z are all in [0,1), so the range of a*x+b*y+c*z is exact.
+                        const lo = Math.min(0, a) + Math.min(0, b) + Math.min(0, c);
+                        const hi = Math.max(0, a) + Math.max(0, b) + Math.max(0, c);
+                        const span = hi - lo;
+                        hist.fill(0);
+                        for (let i = 0; i < N; i++) {
+                            const d = a * latticePts[i * 3] + b * latticePts[i * 3 + 1] + c * latticePts[i * 3 + 2];
+                            let bin = ((d - lo) / span * BINS) | 0;
+                            if (bin >= BINS) bin = BINS - 1;
+                            hist[bin] = 1;
+                        }
+                        let occupied = 0, runs = 0;
+                        for (let i = 0; i < BINS; i++) {
+                            if (hist[i]) { occupied++; if (!hist[i - 1]) runs++; }
+                        }
+                        const score = 1 - occupied / BINS;
+                        if (score > best.score) best = { score, n: [a, b, c], planes: runs };
+                    }
+                }
+            }
+
+            if (best.score > 0.5 && best.n) {
+                const [a, b, c] = best.n;
+                // Put the normal in the screen plane so the sheets are seen edge-on.
+                latYaw = Math.atan2(-c, a);
+                latPitch = 0;
+                const sign = v => (v < 0 ? '' : '+');
+                latNote = `Lattice planes: ${a}x ${sign(b)}${b}y ${sign(c)}${c}z is constant across ${best.planes} planes`;
+                report.innerText = `Found: normal (${a}, ${b}, ${c}), ${best.planes} planes. View aligned to see them edge-on.`;
+            } else {
+                latNote = 'No coarse plane structure at any small integer normal.';
+                report.innerText = `No coarse planes found (best emptiness ${best.score.toFixed(2)}). ` +
+                                   `Any lattice here is too fine to resolve, which is the point.`;
+            }
+            drawLattice();
+        }
+
+        // --- lattice mouse interaction ---
+        let latDrag = false, latLastX = 0, latLastY = 0;
+        canvas.addEventListener('mousedown', e => {
+            if (currentMode !== 'lattice') return;
+            latDrag = true; latLastX = e.clientX; latLastY = e.clientY;
+            container.classList.add('grabbing');
+        });
+        window.addEventListener('mousemove', e => {
+            if (!latDrag) return;
+            latYaw += (e.clientX - latLastX) * 0.008;
+            latPitch += (e.clientY - latLastY) * 0.008;
+            const lim = Math.PI / 2 - 0.01;
+            latPitch = Math.max(-lim, Math.min(lim, latPitch));
+            latLastX = e.clientX; latLastY = e.clientY;
+            latNote = '';
+            drawLattice();
+        });
+        window.addEventListener('mouseup', () => {
+            latDrag = false;
+            container.classList.remove('grabbing');
+        });
+        canvas.addEventListener('wheel', e => {
+            if (currentMode !== 'lattice') return;
+            e.preventDefault();
+            latZoom = Math.max(0.3, Math.min(6, latZoom * (e.deltaY < 0 ? 1.12 : 0.893)));
+            drawLattice();
+        }, { passive: false });
+
+        function updatePlot() {
+            if (currentMode === 'trace') {
+                resetTrace();
+                return;
+            }
+            if (currentMode === 'bits') {
+                renderBitPlanes();
+                return;
+            }
+            if (currentMode === 'lattice') {
+                renderLattice();
+                return;
+            }
+
+            errorLog.innerText = "";
+            errorLog.classList.add('hidden');
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = 'rgba(0, 255, 204, 0.6)'; // cyan plotting color
+
+            const seed = parseInt(document.getElementById('global-seed').value) || 1;
+            const points = parseInt(document.getElementById('points-count').value) || 10000;
+            const totalPixels = canvas.width * canvas.height;
+            
+            // Update pixel UI label
+            const label = document.getElementById('total-pixels-label');
+            if (label && totalPixels > 0) {
+                label.innerText = `(Total Pixels: ${totalPixels.toLocaleString()})`;
+            }
+
+            const generators = getGenerators(seed);
+            const gen = generators[currentAlgo];
+            if (!gen) return;
+
+            const width = canvas.width;
+            const height = canvas.height;
+
+            // Auto-scale point size if the plot is sparse for visibility
+            let pointSize = 1;
+            if (points < totalPixels * 0.1) {
+                pointSize = 4;
+            } else if (points < totalPixels * 0.5) {
+                pointSize = 3;
+            }
+
+            for (let i = 0; i < points; i++) {
+                const x = Math.floor(gen() * width);
+                const y = Math.floor(gen() * height);
+                ctx.fillRect(x, y, pointSize, pointSize);
+            }
+        }
+
+        // Init App
+        resizeCanvas();
+    </script>
+</body>
+</html>

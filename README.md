@@ -31,7 +31,7 @@ Some of these are works in progress. If you encounter a broken link let me know.
 * [**rp2040-trustm-bridge**](https://github.com/jimmckeeth/rp2040-trustm-bridge) - A simple bridge over RP2040 to the [OPTIGA Trust M](https://www.adafruit.com/product/4351) cryptographic module.
 * [**lavalamp**](https://jimmckeeth.github.io/lavalamp/) - Lava lamp simulator with WebGL (forked from [lucia-gomez/lava-lamp](https://github.com/lucia-gomez/lava-lamp)) updated to use cryptographically secure random numbers. 
 * [**trustm-matrix**](https://github.com/jimmckeeth/trustm-matrix) - RGB Matrix displaying TRUE random numbers from the OPTIGA Trust M.
-* **[Rad-QRNG-CAJOE-Arduino**](https://github.com/jimmckeeth/Rad-QRNG-CAJOE-Arduino) - Radiation based quantum entropy capture via CAJOE Geiger Counter and Arduino at home.
+* [**Rad-QRNG-CAJOE-Arduino**](https://github.com/jimmckeeth/Rad-QRNG-CAJOE-Arduino) - Radiation based quantum entropy capture via CAJOE Geiger Counter and Arduino at home.
 * [**modular-entropy-blender**](https://github.com/jimmckeeth/modular-entropy-blender) - Experiment in collecting and blending entropy from different sources to explore the NIST guidelines on entropy.
 * [**entropy-beacon-explorer**](https://jimmckeeth.github.io/entropy-beacon-explorer/) - A real-time explorer of public randomness beacons — [drand](https://drand.love/) (League of Entropy), the [NIST Beacon](https://csrc.nist.gov/projects/interoperable-randomness-beacons/beacon-20) and Brazil's [INMETRO Beacon](https://beacon.inmetro.gov.br/) — built as a static web app for [GitHub Pages](https://jimmckeeth.github.io/entropy-beacon-explorer/).
 

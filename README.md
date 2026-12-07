@@ -17,6 +17,8 @@ If you call it uncertainty, chaos, unpredictable, randomness, or fate, there are
 
 ## Links for demonstrations and more information
 
+Some of these are works in progress. If you encounter a broken link let me know.
+
 * [**pcg-pascal**](https://github.com/jimmckeeth/pcg-pascal) - Implementation of [PCG family Random Number Generators](https://pcg-random.org/) for Delphi and Free Pascal.
 * [**tlock-Delphi**](https://github.com/jimmckeeth/tlock-Delphi) - Delphi implementation of the [Drand Timelock](https://docs.drand.love/docs/timelock-encryption/) encryption library and cli. 
 * [**DelphiCSPRNG**](https://github.com/jimmckeeth/DelphiCSPRNG) - A cross-platform Cryptographically-Secure Random Number Generator (CSPRNG) for Delphi relying on native operating systems providers.
@@ -35,4 +37,4 @@ If you call it uncertainty, chaos, unpredictable, randomness, or fate, there are
 
 ----
 
-[License](LICENSE.md): Creative Commons Attribution-ShareAlike 4.0 International
+[License](LICENSE.md): Creative Commons Attribution-ShareAlike 4.0 International
